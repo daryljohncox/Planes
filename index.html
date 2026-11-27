@@ -4810,7 +4810,7 @@ body.infoup main{visibility:hidden}
   // ---------- police Eagle watch: a chime and "Police Eagle is hunting" when one circles an area ----------
   // The three Eagles are looked up by registration wherever they are, every 10 s. Circling = its heading has
   // turned through a full circle (tight orbit or wide loop, up to about 10 km across) within the last 15 minutes.
-  var EAGLE_REGS = ["ZK-IPB", "ZK-IPC", "ZK-IPJ"], EAGLE_MS = 10000, EAGLE_KEEP_MS = 15 * 60000;
+  var EAGLE_REGS = ["ZK-IPB", "ZK-IPC", "ZK-IPJ"], EAGLE_MS = 30000, EAGLE_KEEP_MS = 15 * 60000;
   var SPELL_GAP_MS = 15 * 60000;   // circling again after this long counts as a new hunt
   var eagleSt = {};   // registration -> { pts: [[t, lat, lon, track]], lastCirc }
   // Today's number of hunts, shown on the siren (kept through the hourly reload, starts again at midnight)
