@@ -4942,6 +4942,7 @@ body.infoup main{visibility:hidden}
     seg.forEach(function (p) { if (typeof p[2] === "number" && p[2] > mx) mx = p[2]; });
     rec.path = martonThin(seg.map(function (p) { return [p[0], p[1]]; }));
     rec.alt = Math.max(rec.alt || 0, mx);
+    rec.up = t0 * 1000; rec.upSure = !startsAir;   // when it took off (or, if the track starts in the air, when it was first seen)
     if (!startsAir) { rec.from = placeName(seg[0]) || rec.from; rec.air = Math.max(1, Math.round((rec.t / 1000 - t0) / 60)); }
     else { rec.air = Math.max(1, Math.round((rec.t / 1000 - t0) / 60)); rec.airPlus = true; }
     return !startsAir;
@@ -5047,6 +5048,7 @@ body.infoup main{visibility:hidden}
       if (d !== day) { day = d; head = '<div class="rday">' + esc(d) + "</div>"; }
       var route = land ? (r.from ? r.from + " → Marton" : "? → Marton") : "Marton → " + (r.to || (r.open ? "…" : "?"));
       var bits = [];
+      if (land && r.up) bits.push((r.upSure ? "took off " : "first seen ") + when(r.up));
       if (r.air) bits.push(hm(r.air * 60000) + (r.airPlus ? "+" : "") + (land ? " in the air" : " flown"));
       if (r.gs) bits.push("top " + martonKmh(r.gs));
       if (r.alt) bits.push("up to " + Math.round(r.alt).toLocaleString("en-NZ") + " ft");
