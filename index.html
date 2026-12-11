@@ -471,6 +471,7 @@ body.infoup main{visibility:hidden}
     <div id="mapbtns2">
       <button id="voicebtn" class="mbtn" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg><span>Voice</span></button>
       <button id="rarebtn" class="mbtn" type="button"><svg viewBox="0 0 24 24" fill="#ffd400"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg><span>Rare planes</span><b id="rarecount"></b></button>
+      <button id="martonbtn" class="mbtn" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.5 19h19v2h-19zM21 9.5c-.3-1-1.4-1.6-2.4-1.3L13 9.7 7.3 4.3 5.6 4.8l3.1 6.2-4 1.1-1.9-1.5-1.3.4 2.2 3.8c.2.4.7.6 1.2.5L20 12c1-.3 1.6-1.4 1-2.5z"/></svg><span>Marton landings</span><b id="martoncount"></b></button>
     </div>
     <div id="voicepanel" class="pop" hidden>
       <div class="kh"><span>Voice announcements</span><button class="popclose" type="button" aria-label="Close">✕</button></div>
@@ -487,6 +488,10 @@ body.infoup main{visibility:hidden}
     <div id="rarepanel" class="pop" hidden>
       <div class="kh"><span class="ktabs"><button type="button" data-tab="rare">Rare planes</button><button type="button" data-tab="emg">Emergencies<b id="emgcount"></b></button></span><span class="khb"><button class="trashall" type="button" aria-label="Clear this whole list">🗑<i>ALL</i></button><button class="trash" type="button" aria-label="Delete selected planes">🗑</button><button class="popclose" type="button" aria-label="Close">✕</button></span></div>
       <div class="pb" id="rarerows"></div>
+    </div>
+    <div id="martonpanel" class="pop" hidden>
+      <div class="kh"><span>Marton landings</span><span class="khb"><button class="trashall" type="button" aria-label="Clear this whole list">🗑<i>ALL</i></button><button class="popclose" type="button" aria-label="Close">✕</button></span></div>
+      <div class="pb" id="martonrows"></div>
     </div>
     <div id="contpanel" class="pop" hidden>
       <div class="kh"><span class="kt"><span id="conttitle">Rare plane scan</span><button id="scannow" class="scanbtn" type="button">Scan</button><button id="contemg" class="scanbtn emgtab" type="button">Emergency</button></span><span class="khb"><button class="trashall" type="button" aria-label="Clear this whole list">🗑<i>ALL</i></button><button class="trash" type="button" aria-label="Delete selected planes">🗑</button><button class="popclose" type="button" aria-label="Close">✕</button></span></div>
@@ -2178,6 +2183,7 @@ body.infoup main{visibility:hidden}
           };
         }).sort(function (x, y) { return x.dist - y.dist; });
         recordTrails(aircraft);
+        try { martonCheck(aircraft); } catch (me) { if (window.console) console.error("marton", me); }
         if (okParts) lastOk = Date.now();   // reused answers don't count as fresh
         setStatus("");
         if (selHex) {
@@ -2563,13 +2569,14 @@ body.infoup main{visibility:hidden}
 
   // Panels on the right (voice settings, rare list): only one open at a time
   function showPop(id) {
-    ["voicepanel", "rarepanel", "huntpanel", "emgpanel", "contpanel"].forEach(function (p) { $(p).hidden = p !== id || !$(p).hidden; });
+    ["voicepanel", "rarepanel", "huntpanel", "emgpanel", "contpanel", "martonpanel"].forEach(function (p) { $(p).hidden = p !== id || !$(p).hidden; });
     delSel = {}; drawTrash();
     if (id === "rarepanel" && !$(id).hidden) drawRareList();
     if (id === "huntpanel" && !$(id).hidden) drawHuntList();
+    if (id === "martonpanel" && !$(id).hidden) drawMartonList();
     if (id === "contpanel" && !$(id).hidden) drawContinents();
   }
-  [["voicebtn", "voicepanel"], ["rarebtn", "rarepanel"], ["zoomcont", "contpanel"]].forEach(function (b) {
+  [["voicebtn", "voicepanel"], ["rarebtn", "rarepanel"], ["martonbtn", "martonpanel"], ["zoomcont", "contpanel"]].forEach(function (b) {
     $(b[0]).addEventListener("click", function (e) { e.stopPropagation(); showPop(b[1]); });
   });
   // Up-arrow at the top of every list: jumps back to the very top
@@ -2588,7 +2595,7 @@ body.infoup main{visibility:hidden}
   Array.prototype.forEach.call(document.querySelectorAll(".popclose"), function (b) {
     b.addEventListener("click", function (e) { e.stopPropagation(); showPop(null); });
   });
-  ["mapbtns2", "voicepanel", "rarepanel", "huntpanel", "emgpanel", "contpanel", "card", "issbadge"].forEach(function (id) {
+  ["mapbtns2", "voicepanel", "rarepanel", "huntpanel", "emgpanel", "contpanel", "martonpanel", "card", "issbadge"].forEach(function (id) {
     ["mousedown", "touchstart", "pointerdown", "dblclick", "wheel", "click"].forEach(function (ev) {
       $(id).addEventListener(ev, function (e) { e.stopPropagation(); });
     });
@@ -3050,6 +3057,8 @@ body.infoup main{visibility:hidden}
       contList.forEach(function (r) { if (!contSel || r.cont === contSel) ban(r.hex); });
       contList = contSel ? contList.filter(function (r) { return r.cont !== contSel; }) : [];
       store.set("cont", contList); contCount(); drawContinents();
+    } else if (panel === "martonpanel") {
+      martonLog = []; store.set("marton", martonLog); martonCount(); drawMartonList();
     } else if (panel === "huntpanel") {
       huntLog = []; saveHunts(); drawSiren();
     }
@@ -4881,6 +4890,192 @@ body.infoup main{visibility:hidden}
         (nowHunting ? '<span class="now">Hunting now</span>' : esc(f.upSure ? "took off" : "first seen")) + "</span></button>";
     }).join("") : '<div class="note">No Police Eagle hunts in the last 48 hours. A hunt is when one of the Eagles circles over a town.</div>';
   }
+
+  // ---------- Marton landings: every landing at / take-off from Marton, kept 30 days like the Rare list ----------
+  // Watches each feed update for planes close to Marton (MARTON_KM of the home pin, or ?mlat= ?mlon= ?mr= km).
+  // Landing = a plane that was flying comes down on the ground there, or fades from the feed low over it (small strips
+  // often have no ADS-B on the ground). Take-off = it lifts off there, or first shows low and climbing over it.
+  // The route, time in the air and top speed come from the plane's track (api/trace.js / Flightradar24) and the feed.
+  var MLAT = parseFloat(P.get("mlat")) || LAT, MLON = parseFloat(P.get("mlon")) || LON, MARTON_KM = parseFloat(P.get("mr")) || 6;
+  var MARTON_LOG_MS = 30 * 86400000, MARTON_KEEP = 1000;
+  var martonLog = store.get("marton", []).filter(function (r) { return Date.now() - r.t < MARTON_LOG_MS; });   // newest first
+  var mTrack = {};   // hex -> live watch: { air, gnd, last, lastA, maxGs, maxAlt, open: record for a flight still being followed after take-off }
+  var MARTON_RANGES = [["today", "Today"], ["3", "3 days"], ["7", "7 days"], ["all", "All 30 days"]], martonRange = "all";
+  try { martonRange = localStorage.getItem("planes.martonrange") || "all"; } catch (e) { /* none */ }
+  function saveMarton() {
+    martonLog = martonLog.filter(function (r) { return Date.now() - r.t < MARTON_LOG_MS; }).slice(0, MARTON_KEEP);
+    store.set("marton", martonLog); martonCount();
+    if (!$("martonpanel").hidden) drawMartonList();
+  }
+  function martonCount() {
+    var d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    var n = martonLog.filter(function (r) { return r.t >= d0.getTime(); }).length;
+    $("martoncount").textContent = n ? n : "";
+  }
+  function placeName(p) {   // "Palmerston North" / "NZPM" for a map point
+    if (!p) return "";
+    var pl = placeAt(p);
+    if (!pl) return "";
+    return pl.name ? pl.name.replace(/ (International |Regional )?(Airport|Aerodrome|Airfield)$/i, "") : pl.iata;
+  }
+  function martonThin(pts) {   // keep a saved path small
+    if (pts.length <= 150) return pts;
+    var k = Math.ceil(pts.length / 150), out = [];
+    for (var i = 0; i < pts.length; i += k) out.push(pts[i]);
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  // The flight leg ending now (or starting now): points [lat, lon, ft|"ground", unix_s] from the saved trace plus the live trail
+  function martonLeg(hex, f) {
+    var hist = traceFor(hex, f) || [], live = (trails[hex] && trails[hex].pts) || [], end = hist.length ? hist[hist.length - 1][3] : 0, pts = hist.slice();
+    live.forEach(function (p) { if (p[2] > end) pts.push([p[0], p[1], p[3], p[2]]); });
+    return pts;
+  }
+  // Fill in the route / air time / top height of a landing from its track (re-run for a few minutes while the track loads)
+  function martonEnrich(rec) {
+    var f = rec.f || {}, pts = martonLeg(rec.hex, f).filter(function (p) { return p[3] <= rec.t / 1000 + 120; });
+    if (pts.length < 2) return false;
+    var i = pts.length - 1;
+    while (i > 0 && pts[i][2] === "ground") i--;   // back from the landing roll...
+    while (i > 0 && pts[i - 1][2] !== "ground") i--;   // ...to where this leg lifted off (or the start of the track)
+    var startsAir = pts[i][2] !== "ground", seg = pts.slice(i), t0 = seg[0][3], mx = 0;
+    seg.forEach(function (p) { if (typeof p[2] === "number" && p[2] > mx) mx = p[2]; });
+    rec.path = martonThin(seg.map(function (p) { return [p[0], p[1]]; }));
+    rec.alt = Math.max(rec.alt || 0, mx);
+    if (!startsAir) { rec.from = placeName(seg[0]) || rec.from; rec.air = Math.max(1, Math.round((rec.t / 1000 - t0) / 60)); }
+    else { rec.air = Math.max(1, Math.round((rec.t / 1000 - t0) / 60)); rec.airPlus = true; }
+    return !startsAir;
+  }
+  function martonAdd(kind, a, st, extra) {
+    var now = Date.now(), t = extra && extra.t || now, i;
+    // a touch-and-go (down then straight up again) is one entry
+    for (i = 0; i < martonLog.length; i++) {
+      var o = martonLog[i];
+      if (o.hex !== a.hex || t - o.t > 4 * 60000) continue;
+      if (kind === "off" && o.kind === "land") { o.tg = true; o.touch = (o.touch || 0) + 1; saveMarton(); return null; }
+    }
+    var rec = { id: t + "-" + a.hex, hex: a.hex, kind: kind, t: t, cs: a.callsign, reg: a.reg, ty: typeName(a) + (a.type ? " (" + a.type + ")" : ""), type: a.type, cat: a.cat, heli: !!a.heli,
+      lat: a.lat, lon: a.lon, gs: Math.round(((st && st.maxGs) || a.gs || 0) * 1.852), alt: (st && st.maxAlt) || 0, inferred: !!(extra && extra.inferred), path: [] };
+    var r = noDbRoute(a) ? null : routeFor(a);
+    if (r && r !== "pending") {
+      var fc = aptCoords(r.from), tc = aptCoords(r.to);
+      if (kind === "land" && r.from && r.to && tc && distKm(tc[2], tc[3], MLAT, MLON) < 40) rec.from = fc ? fc[1].replace(/ (International |Regional )?(Airport|Aerodrome|Airfield)$/i, "") : r.from;
+      if (kind === "off" && r.from && r.to && fc && distKm(fc[2], fc[3], MLAT, MLON) < 40 && tc) rec.to = tc[1].replace(/ (International |Regional )?(Airport|Aerodrome|Airfield)$/i, "");
+    }
+    rec.f = { flight: a.flight, reg: a.reg, hex: a.hex };   // (for the track lookup; dropped before saving)
+    martonLog.unshift(rec);
+    if (kind === "land") { martonEnrich(rec); traceFor(a.hex, a); }
+    saveMarton();
+    return rec;
+  }
+  function martonCheck(list) {
+    var now = Date.now(), seen = {}, ch = false;
+    list.forEach(function (a) {
+      var d = distKm(MLAT, MLON, a.lat, a.lon), near = d <= MARTON_KM, ft = typeof a.alt === "number" ? a.alt : null, gnd = a.alt === "ground";
+      var st = mTrack[a.hex];
+      seen[a.hex] = 1;
+      if (st && st.open) {   // following a plane that took off here, to learn where it went
+        var o = st.open;
+        st.last = now; st.lastA = a;
+        if (a.gs && a.gs * 1.852 > (o.gs || 0)) o.gs = Math.round(a.gs * 1.852);
+        if (ft && ft > (o.alt || 0)) o.alt = ft;
+        if (!st.pts || now - st.ptAt > 20000) { (st.pts = st.pts || []).push([a.lat, a.lon]); st.ptAt = now; if (st.pts.length > 400) st.pts.shift(); }
+      }
+      if (!near) { if (st) { st.near = false; st.last = now; st.lastA = a; if (!st.open && !gnd) st.air = true; } return; }
+      if (!st) st = mTrack[a.hex] = { air: false, gnd: false, near: false, maxGs: 0, maxAlt: 0 };
+      var first = !st.seenOnce; st.seenOnce = true;
+      st.last = now; st.lastA = a; st.near = true;
+      if (a.gs && a.gs > st.maxGs) st.maxGs = a.gs;
+      if (ft && ft > st.maxAlt) st.maxAlt = ft;
+      if (gnd) {
+        if (st.air && !st.landed) { martonAdd("land", a, st); st.landed = true; ch = true; }
+        st.air = false; st.gnd = true; st.takeoffDone = false;
+        return;
+      }
+      if (st.gnd && !st.takeoffDone && (ft == null || ft > 50) && (a.gs || 0) > 30) {   // lifted off
+        st.gnd = false; st.takeoffDone = true; st.landed = false; st.maxGs = a.gs || 0; st.maxAlt = ft || 0;
+        st.open = martonAdd("off", a, st, {}); ch = true;
+        return;
+      }
+      if (!st.gnd && !st.air && !st.takeoffDone && first && ft != null && ft < 1500 && (a.vr || 0) >= 300 && (a.gs || 0) > 40) {   // first seen low and climbing out
+        st.takeoffDone = true; st.open = martonAdd("off", a, st, { inferred: true }); ch = true;
+        st.air = true;
+        return;
+      }
+      if (!st.gnd) { st.air = true; if (ft != null && ft < 1200) st.low = { t: now, a: a }; else st.low = null; st.landed = false; }
+    });
+    Object.keys(mTrack).forEach(function (hex) {
+      var st = mTrack[hex];
+      if (seen[hex]) return;
+      var gone = now - st.last;
+      // faded from the feed low over Marton, having been flying: it landed (strips often have no ground signal)
+      if (st.near && st.air && !st.landed && !st.open && gone > 75000 && st.lastA && typeof st.lastA.alt === "number" && st.lastA.alt < 1200 &&
+          distKm(MLAT, MLON, st.lastA.lat, st.lastA.lon) <= MARTON_KM * 0.85) {
+        martonAdd("land", st.lastA, st, { t: st.last, inferred: true }); st.landed = true; st.air = false; ch = true;
+      }
+      // a plane that took off here and has been out of sight a while: where did it end up?
+      if (st.open && gone > 4 * 60000) {
+        var o = st.open, la = st.lastA, p = la ? [la.lat, la.lon] : null;
+        if (p && distKm(MLAT, MLON, p[0], p[1]) > MARTON_KM * 1.5) { o.to = placeName(p) || o.to; o.air = Math.max(1, Math.round((st.last - o.t) / 60000)); }
+        if (st.pts) o.path = martonThin(st.pts);
+        st.open = null; ch = true; delete o.f;
+      }
+      if (gone > 30 * 60000 && !st.open) delete mTrack[hex];
+    });
+    // landings still waiting for their track
+    martonLog.forEach(function (r) {
+      if (r.kind === "land" && !r.enr && now - r.t < 20 * 60000 && now - r.t > 20000 && r.f) {
+        if (martonEnrich(r)) { r.enr = 1; delete r.f; ch = true; } else if (traceCache[r.hex] && traceCache[r.hex] !== "pending" && now - r.t > 6 * 60000) { r.enr = 1; delete r.f; ch = true; }
+      } else if (r.f && r.kind === "land" && now - r.t >= 20 * 60000) { delete r.f; ch = true; }
+    });
+    if (ch) saveMarton();
+  }
+  function martonKmh(v) { return v ? v + " km/h" : ""; }
+  function martonRows() {
+    var l = martonLog;
+    if (martonRange === "today") return l.filter(function (r) { return dayLabel(r.t) === "Today"; });
+    if (martonRange === "3" || martonRange === "7") return l.filter(function (r) { return Date.now() - r.t < +martonRange * 86400000; });
+    return l;
+  }
+  function drawMartonList() {
+    var shown = martonRows(), day = null;
+    $("martonrows").innerHTML = '<div class="rseg">' + MARTON_RANGES.map(function (x) {
+      return '<button type="button" data-range="' + x[0] + '"' + (martonRange === x[0] ? ' class="on"' : "") + ">" + x[1] + "</button>";
+    }).join("") + "</div>" + (!shown.length ? '<div class="note">' + (martonLog.length ? "No landings or take-offs in this time." :
+      "No landings or take-offs at Marton yet. Any plane that lands at or takes off from Marton is added here, with its route, time in the air and top speed, and kept for 30 days.") + "</div>" : shown.map(function (r) {
+      var d = dayLabel(r.t), head = "", land = r.kind === "land", here = latest(r.hex, null);
+      if (d !== day) { day = d; head = '<div class="rday">' + esc(d) + "</div>"; }
+      var route = land ? (r.from ? r.from + " → Marton" : "? → Marton") : "Marton → " + (r.to || (r.open ? "…" : "?"));
+      var bits = [];
+      if (r.air) bits.push(hm(r.air * 60000) + (r.airPlus ? "+" : "") + (land ? " in the air" : " flown"));
+      if (r.gs) bits.push("top " + martonKmh(r.gs));
+      if (r.alt) bits.push("up to " + Math.round(r.alt).toLocaleString("en-NZ") + " ft");
+      if (r.tg) bits.push("touch-and-go");
+      return head + '<button type="button" class="rr" data-mid="' + esc(r.id) + '" data-hex="' + esc(r.hex) + '"><span class="star" style="color:' + (land ? "#4cd964" : "#5bc0ff") + '">' + (land ? "▼" : "▲") + '</span><span class="rm"><span class="rc">' +
+        esc(r.cs || r.reg || r.hex) + '</span><span class="rt">' + esc(r.ty + (r.reg && r.reg !== r.cs ? " · " + r.reg : "")) + '</span><span class="rt">' + esc(route) + (r.inferred ? (land ? " (faded from the feed)" : " (first seen climbing)") : "") + '</span>' +
+        (bits.length ? '<span class="rt">' + esc(bits.join(" · ")) + "</span>" : "") + '</span><span class="rw">' + esc(land ? "Landed" : "Took off") + "<br>" + esc(when(r.t)) + (here ? '<br><span class="now">On map now</span>' : "") + "</span></button>";
+    }).join(""));
+  }
+  $("martonrows").addEventListener("click", function (e) {
+    var rg = e.target.closest ? e.target.closest("[data-range]") : null;
+    if (rg) {
+      martonRange = rg.getAttribute("data-range");
+      try { localStorage.setItem("planes.martonrange", martonRange); } catch (e2) { /* not saved */ }
+      drawMartonList(); return;
+    }
+    var r = e.target.closest ? e.target.closest(".rr") : null;
+    if (!r) return;
+    var hex = r.getAttribute("data-hex"), id = r.getAttribute("data-mid");
+    if (latest(hex, null)) { showPop(null); select(hex, true); return; }
+    var rec = martonLog.filter(function (x) { return x.id === id; })[0];
+    if (!rec) return;
+    showPop(null);
+    if (selHex) unselect();
+    setStatus("");
+    showGone({ hex: rec.hex, cs: rec.cs, reg: rec.reg, ty: rec.ty, type: rec.type, cat: rec.cat, heli: rec.heli, why: rec.kind === "land" ? "Landed at Marton" : "Took off from Marton",
+      t: rec.t, last: rec.t, lat: rec.lat, lon: rec.lon, alt: rec.kind === "land" ? "ground" : undefined, gs: rec.gs ? rec.gs / 1.852 : undefined, path: (rec.path || []).slice() });
+  });
+  martonCount();
   $("huntrows").addEventListener("click", function (e) {
     var r = e.target.closest ? e.target.closest(".rr") : null;
     if (!r) return;
