@@ -4893,8 +4893,9 @@ body.infoup main{visibility:hidden}
 
   // ---------- Marton landings: every landing at / take-off from Marton, kept 30 days like the Rare list ----------
   // Watches each feed update for planes close to Marton (MARTON_KM of the home pin, or ?mlat= ?mlon= ?mr= km).
-  // Landing = a plane that was flying comes down on the ground there, or fades from the feed low over it (small strips
-  // often have no ADS-B on the ground). Take-off = it lifts off there, or first shows low and climbing over it.
+  // Landing = a plane that was flying comes down on the ground there, or fades from the feed low over it while it looks
+  // like it's coming in to land (small strips often have no ADS-B on the ground): see martonFadeLanding. A low pass that
+  // just drops out of coverage doesn't count. Take-off = it lifts off there, or first shows low and climbing over it.
   // The route, time in the air and top speed come from the plane's track (api/trace.js / Flightradar24) and the feed.
   var MLAT = parseFloat(P.get("mlat")) || LAT, MLON = parseFloat(P.get("mlon")) || LON, MARTON_KM = parseFloat(P.get("mr")) || 6;
   var MARTON_LOG_MS = 30 * 86400000, MARTON_KEEP = 1000;
@@ -4969,12 +4970,34 @@ body.infoup main{visibility:hidden}
     saveMarton();
     return rec;
   }
+  // Did a plane that faded from the feed look like it was landing when last seen? It must have been low (under
+  // 1,000 ft), not climbing, coming down (falling height or descent rate) and at landing speed rather than a fast low
+  // pass. hist = recent [time, ft] samples while it was near Marton.
+  var MARTON_FADE_FT = 1000, MARTON_FADE_KT = 160, MARTON_FADE_HELI_KT = 70;
+  function martonFadeLanding(la, hist, heli) {
+    if (!la || typeof la.alt !== "number" || la.alt >= MARTON_FADE_FT) return false;
+    var vr = la.vr || 0;
+    if (vr > 100) return false;   // climbing away
+    if (la.gs && la.gs > (heli ? MARTON_FADE_HELI_KT : MARTON_FADE_KT)) return false;   // too fast to be landing
+    var drop = 0, t1 = hist && hist.length ? hist[hist.length - 1][0] : 0;
+    (hist || []).forEach(function (h) { if (t1 - h[0] <= 120000 && h[1] - la.alt > drop) drop = h[1] - la.alt; });
+    return vr <= -200 || drop >= 150 || (heli && la.alt < 600 && (la.gs || 0) < 20);   // descending (or a helicopter hovering down)
+  }
   function martonCheck(list) {
     var now = Date.now(), seen = {}, ch = false;
     list.forEach(function (a) {
       var d = distKm(MLAT, MLON, a.lat, a.lon), near = d <= MARTON_KM, ft = typeof a.alt === "number" ? a.alt : null, gnd = a.alt === "ground";
       var st = mTrack[a.hex];
       seen[a.hex] = 1;
+      // back in the feed well up in the air soon after a "faded" landing: it never landed, so take that entry off
+      if (st && st.fadeRec && !gnd) {
+        if (ft != null && ft >= 1500 && now - st.last < 3 * 60000) {
+          var fi = martonLog.indexOf(st.fadeRec);
+          if (fi >= 0) { martonLog.splice(fi, 1); ch = true; }
+          st.landed = false; st.air = true;
+        }
+        st.fadeRec = null;
+      }
       if (st && st.open) {   // following a plane that took off here, to learn where it went
         var o = st.open;
         st.last = now; st.lastA = a;
@@ -4985,6 +5008,7 @@ body.infoup main{visibility:hidden}
       if (!near) { if (st) { st.near = false; st.last = now; st.lastA = a; if (!st.open && !gnd) st.air = true; } return; }
       if (!st) st = mTrack[a.hex] = { air: false, gnd: false, near: false, maxGs: 0, maxAlt: 0 };
       var first = !st.seenOnce; st.seenOnce = true;
+      if (ft != null) { (st.hist = st.hist || []).push([now, ft]); while (st.hist.length && now - st.hist[0][0] > 180000) st.hist.shift(); }
       st.last = now; st.lastA = a; st.near = true;
       if (a.gs && a.gs > st.maxGs) st.maxGs = a.gs;
       if (ft && ft > st.maxAlt) st.maxAlt = ft;
@@ -5009,10 +5033,10 @@ body.infoup main{visibility:hidden}
       var st = mTrack[hex];
       if (seen[hex]) return;
       var gone = now - st.last;
-      // faded from the feed low over Marton, having been flying: it landed (strips often have no ground signal)
-      if (st.near && st.air && !st.landed && !st.open && gone > 75000 && st.lastA && typeof st.lastA.alt === "number" && st.lastA.alt < 1200 &&
+      // faded from the feed low over Marton while coming in to land: it landed (strips often have no ground signal)
+      if (st.near && st.air && !st.landed && !st.open && gone > 75000 && martonFadeLanding(st.lastA, st.hist, st.lastA && st.lastA.heli) &&
           distKm(MLAT, MLON, st.lastA.lat, st.lastA.lon) <= MARTON_KM * 0.85) {
-        martonAdd("land", st.lastA, st, { t: st.last, inferred: true }); st.landed = true; st.air = false; ch = true;
+        st.fadeRec = martonAdd("land", st.lastA, st, { t: st.last, inferred: true }); st.landed = true; st.air = false; ch = true;
       }
       // a plane that took off here and has been out of sight a while: where did it end up?
       if (st.open && gone > 4 * 60000) {
