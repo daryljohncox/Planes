@@ -4900,6 +4900,13 @@ body.infoup main{visibility:hidden}
   var MLAT = parseFloat(P.get("mlat")) || LAT, MLON = parseFloat(P.get("mlon")) || LON, MARTON_KM = parseFloat(P.get("mr")) || 6;
   var MARTON_LOG_MS = 30 * 86400000, MARTON_KEEP = 1000;
   var martonLog = store.get("marton", []).filter(function (r) { return Date.now() - r.t < MARTON_LOG_MS; });   // newest first
+  var mPath = {};   // hex -> [[lat, lon, ms]] every plane in the feed, sampled every 15 s: the path kept for a landing / take-off when the track lookup has nothing
+  function martonSample(a, now) {
+    var b = mPath[a.hex] || (mPath[a.hex] = []);
+    if (b.length && now - b[b.length - 1][2] < 15000) return;
+    b.push([a.lat, a.lon, now]);
+    if (b.length > 400) b.shift();
+  }
   var mTrack = {};   // hex -> live watch: { air, gnd, last, lastA, maxGs, maxAlt, open: record for a flight still being followed after take-off }
   var MARTON_RANGES = [["today", "Today"], ["3", "3 days"], ["7", "7 days"], ["all", "All 30 days"]], martonRange = "all";
   try { martonRange = localStorage.getItem("planes.martonrange") || "all"; } catch (e) { /* none */ }
@@ -4920,11 +4927,10 @@ body.infoup main{visibility:hidden}
     return pl.name ? pl.name.replace(/ (International |Regional )?(Airport|Aerodrome|Airfield)$/i, "") : pl.iata;
   }
   function martonThin(pts) {   // keep a saved path small
-    if (pts.length <= 150) return pts;
-    var k = Math.ceil(pts.length / 150), out = [];
-    for (var i = 0; i < pts.length; i += k) out.push(pts[i]);
-    out.push(pts[pts.length - 1]);
-    return out;
+    var out = [], k = pts.length <= 150 ? 1 : Math.ceil(pts.length / 150), i;
+    for (i = 0; i < pts.length; i += k) out.push(pts[i]);
+    if (k > 1) out.push(pts[pts.length - 1]);
+    return out.map(function (p) { return [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]; });   // 4 decimals (~10 m) keeps 30 days of paths small enough to save
   }
   // The flight leg ending now (or starting now): points [lat, lon, ft|"ground", unix_s] from the saved trace plus the live trail
   function martonLeg(hex, f) {
@@ -4966,7 +4972,10 @@ body.infoup main{visibility:hidden}
     }
     rec.f = { flight: a.flight, reg: a.reg, hex: a.hex };   // (for the track lookup; dropped before saving)
     martonLog.unshift(rec);
-    if (kind === "land") { martonEnrich(rec); traceFor(a.hex, a); }
+    if (kind === "land") {
+      martonEnrich(rec); traceFor(a.hex, a);
+      if ((rec.path || []).length < 2 && mPath[a.hex]) rec.path = martonThin(mPath[a.hex].filter(function (p) { return p[2] <= t + 120000; }));   // no track yet: the path we watched ourselves
+    }
     saveMarton();
     return rec;
   }
@@ -4989,6 +4998,7 @@ body.infoup main{visibility:hidden}
       var d = distKm(MLAT, MLON, a.lat, a.lon), near = d <= MARTON_KM, ft = typeof a.alt === "number" ? a.alt : null, gnd = a.alt === "ground";
       var st = mTrack[a.hex];
       seen[a.hex] = 1;
+      martonSample(a, now);
       // back in the feed well up in the air soon after a "faded" landing: it never landed, so take that entry off
       if (st && st.fadeRec && !gnd) {
         if (ft != null && ft >= 1500 && now - st.last < 3 * 60000) {
@@ -5003,7 +5013,7 @@ body.infoup main{visibility:hidden}
         st.last = now; st.lastA = a;
         if (a.gs && a.gs * 1.852 > (o.gs || 0)) o.gs = Math.round(a.gs * 1.852);
         if (ft && ft > (o.alt || 0)) o.alt = ft;
-        if (!st.pts || now - st.ptAt > 20000) { (st.pts = st.pts || []).push([a.lat, a.lon]); st.ptAt = now; if (st.pts.length > 400) st.pts.shift(); }
+        if (!st.pts || now - st.ptAt > 20000) { (st.pts = st.pts || (mPath[a.hex] || []).filter(function (p) { return p[2] >= o.t - 60000; }).map(function (p) { return [p[0], p[1]]; })).push([a.lat, a.lon]); st.ptAt = now; if (st.pts.length > 400) st.pts.shift(); }
       }
       if (!near) { if (st) { st.near = false; st.last = now; st.lastA = a; if (!st.open && !gnd) st.air = true; } return; }
       if (!st) st = mTrack[a.hex] = { air: false, gnd: false, near: false, maxGs: 0, maxAlt: 0 };
@@ -5043,10 +5053,12 @@ body.infoup main{visibility:hidden}
         var o = st.open, la = st.lastA, p = la ? [la.lat, la.lon] : null;
         if (p && distKm(MLAT, MLON, p[0], p[1]) > MARTON_KM * 1.5) { o.to = placeName(p) || o.to; o.air = Math.max(1, Math.round((st.last - o.t) / 60000)); }
         if (st.pts) o.path = martonThin(st.pts);
+        else if (mPath[hex]) o.path = martonThin(mPath[hex].filter(function (p) { return p[2] >= o.t - 60000; }));
         st.open = null; ch = true; delete o.f;
       }
       if (gone > 30 * 60000 && !st.open) delete mTrack[hex];
     });
+    Object.keys(mPath).forEach(function (hex) { if (!seen[hex] && !mTrack[hex] && now - mPath[hex][mPath[hex].length - 1][2] > 30 * 60000) delete mPath[hex]; });
     // landings still waiting for their track
     martonLog.forEach(function (r) {
       if (r.kind === "land" && !r.enr && now - r.t < 20 * 60000 && now - r.t > 20000 && r.f) {
