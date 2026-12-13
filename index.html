@@ -2714,9 +2714,25 @@ body.infoup main{visibility:hidden}
     DC10: 1, DC85: 1, DC86: 1, DC87: 1, B703: 1, B722: 1, B741: 1, B742: 1, B743: 1, IL96: 1, T154: 1, T204: 1,
     HAWK: 1, PC21: 1, T38: 1, L39: 1, L29: 1, L159: 1, M346: 1, M339: 1, TEX2: 1, T6: 1, PC9: 1, PC7: 1, TUCA: 1, T34: 1, T37: 1, G115: 1, G120: 1, T28: 1, DHC1: 1, DH82: 1
   };
+  // Continents keeps only: VIP / government planes, very rare or special military, drones, water bombers, and rare civil types.
+  // Airliners, fighters like the F-16, tankers, helicopters, trainers and unknown military types are left off it (the NZ Rare list is separate).
+  var CONT_KEEP = {
+    B1: 1, B2: 1, B52: 1, B21: 1, H6: 1, TU95: 1, TU16: 1, TU22: 1, T160: 1, TU60: 1,
+    U2: 1, R135: 1, RC13: 1, E6: 1, E3TF: 1, E3CF: 1, E8: 1, E7WW: 1, E767: 1, KJ20: 1, KJ50: 1, A50: 1, A60: 1, B57: 1, WC13: 1,
+    F22: 1, F35: 1, F117: 1, SU57: 1, J20: 1, J35: 1,
+    Q4: 1, Q9: 1, RQ4: 1, MQ9: 1, Q1: 1, MQ1: 1, RQ7: 1, TB2: 1, MQ4: 1, RQ1: 1,
+    CL2T: 1, CL41: 1, S64: 1, MI26: 1,
+    A124: 1, AN22: 1, A225: 1, A3ST: 1, A337: 1, BLCF: 1, BELF: 1, SGUP: 1, CONC: 1, B74S: 1, ZEPP: 1, SHIP: 1,
+    SPIT: 1, HURI: 1, P38: 1, P51: 1, P40: 1, B17: 1, B24: 1, B25: 1, B29: 1, LANC: 1, MOSQ: 1, F4U: 1, JU52: 1, PBY5: 1, CAT: 1
+  };
+  function contAllowed(t, why, desc, ty) {
+    if (/^VIP/i.test(why || "")) return true;
+    if (t && (CONT_KEEP[t] || isAntonov(t, desc))) return true;
+    return /drone|uav|unmanned|water bomber|air-?crane/i.test((why || "") + " " + (ty || ""));
+  }
   function noCont(t, why) { return !!(t && NO_CONT[t]) || /trainer/i.test(why || ""); }
   function contNote(a, why, at) {   // add or refresh one plane on the Continents list
-    if (noCont(a.type, why)) return;
+    if (noCont(a.type, why) || !contAllowed(a.type, why, a.desc, typeName(a))) return;
     var now = Date.now(), r = at[a.hex];
     if (!r || now - r.last > 6 * 3600000) {
       if (r) contList.splice(contList.indexOf(r), 1);
@@ -4076,6 +4092,7 @@ body.infoup main{visibility:hidden}
   // Drop old military entries that no longer count (done here because it needs RARE_TYPES, which is defined just above)
   // Russian passenger airliners (Il-96, Tu-154, Tu-204) flying for airlines are everyday there, not rare: drop saved ones that aren't military
   contList = contList.filter(function (r) { return !(/^(IL96|T154|T204)$/.test(r.type || "") && !/military$/i.test(r.why || "")); });
+  contList = contList.filter(function (r) { var t = r.type || ((/\(([A-Z0-9]+)\)\s*$/.exec(r.ty || "") || [])[1]); return contAllowed(t, r.why, r.desc, r.ty); });
   contList = contList.filter(function (r) { return !noCont(r.type || ((/\(([A-Z0-9]+)\)\s*$/.exec(r.ty || "") || [])[1]), r.why); });
   contList = contList.filter(function (r) { return !(/military$/i.test(r.why || "") && r.type && !milKeep(r.type) && !RARE_TYPES[r.type] && !WORLD_RARE[r.type] && !isAntonov(r.type, r.desc)); });
   // Government, presidential and royal aircraft: [callsign pattern or null, registrations, who they normally carry, country, key into VIP_BIO (info page)].
