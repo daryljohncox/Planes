@@ -4982,7 +4982,9 @@ body.infoup main{visibility:hidden}
   // Did a plane that faded from the feed look like it was landing when last seen? It must have been low (under
   // 1,000 ft), not climbing, coming down (falling height or descent rate) and at landing speed rather than a fast low
   // pass. hist = recent [time, ft] samples while it was near Marton.
-  var MARTON_FADE_FT = 1000, MARTON_FADE_KT = 160, MARTON_FADE_HELI_KT = 70;
+  // Only low planes count: feed heights are above sea level, so the limit is Marton's ground height (~150 m, ?melev=) plus 150 m (?mlow=)
+  var MARTON_ELEV_M = parseFloat(P.get("melev")) || 150, MARTON_LOW_M = parseFloat(P.get("mlow")) || 150;
+  var MARTON_FADE_FT = (MARTON_ELEV_M + MARTON_LOW_M) / 0.3048, MARTON_FADE_KT = 160, MARTON_FADE_HELI_KT = 70;
   function martonFadeLanding(la, hist, heli) {
     if (!la || typeof la.alt !== "number" || la.alt >= MARTON_FADE_FT) return false;
     var vr = la.vr || 0;
@@ -5032,7 +5034,7 @@ body.infoup main{visibility:hidden}
         st.open = martonAdd("off", a, st, {}); ch = true;
         return;
       }
-      if (!st.gnd && !st.air && !st.takeoffDone && first && ft != null && ft < 1500 && (a.vr || 0) >= 300 && (a.gs || 0) > 40) {   // first seen low and climbing out
+      if (!st.gnd && !st.air && !st.takeoffDone && first && ft != null && ft < MARTON_FADE_FT && (a.vr || 0) >= 300 && (a.gs || 0) > 40) {   // first seen low and climbing out
         st.takeoffDone = true; st.open = martonAdd("off", a, st, { inferred: true }); ch = true;
         st.air = true;
         return;
@@ -5087,7 +5089,7 @@ body.infoup main{visibility:hidden}
       if (land && r.up) bits.push((r.upSure ? "took off " : "first seen ") + when(r.up));
       if (r.air) bits.push(hm(r.air * 60000) + (r.airPlus ? "+" : "") + (land ? " in the air" : " flown"));
       if (r.gs) bits.push("top " + martonKmh(r.gs));
-      if (r.alt) bits.push("up to " + Math.round(r.alt).toLocaleString("en-NZ") + " ft");
+      if (r.alt) bits.push("up to " + (Math.round(r.alt * 0.3048 / 10) * 10).toLocaleString("en-NZ") + " m");
       if (r.tg) bits.push("touch-and-go");
       return head + '<button type="button" class="rr" data-mid="' + esc(r.id) + '" data-hex="' + esc(r.hex) + '"><span class="star" style="color:' + (land ? "#4cd964" : "#5bc0ff") + '">' + (land ? "▼" : "▲") + '</span><span class="rm"><span class="rc">' +
         esc(r.cs || r.reg || r.hex) + '</span><span class="rt">' + esc(r.ty + (r.reg && r.reg !== r.cs ? " · " + r.reg : "")) + '</span><span class="rt">' + esc(route) + (r.inferred ? (land ? " (faded from the feed)" : " (first seen climbing)") : "") + '</span>' +
