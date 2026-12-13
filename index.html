@@ -493,6 +493,10 @@ body.infoup main{visibility:hidden}
       <div class="kh"><span>Marton landings</span><span class="khb"><button class="trashall" type="button" aria-label="Clear this whole list">🗑<i>ALL</i></button><button class="popclose" type="button" aria-label="Close">✕</button></span></div>
       <div class="pb" id="martonrows"></div>
     </div>
+    <div id="awaypanel" class="pop" hidden>
+      <div class="kh"><span>While you were away</span><span class="khb"><button class="popclose" type="button" aria-label="Close">✕</button></span></div>
+      <div class="pb" id="awayrows"></div>
+    </div>
     <div id="contpanel" class="pop" hidden>
       <div class="kh"><span class="kt"><span id="conttitle">Rare plane scan</span><button id="scannow" class="scanbtn" type="button">Scan</button><button id="contemg" class="scanbtn emgtab" type="button">Emergency</button></span><span class="khb"><button class="trashall" type="button" aria-label="Clear this whole list">🗑<i>ALL</i></button><button class="trash" type="button" aria-label="Delete selected planes">🗑</button><button class="popclose" type="button" aria-label="Close">✕</button></span></div>
       <div class="note" id="scanstat" hidden></div>
@@ -2134,6 +2138,35 @@ body.infoup main{visibility:hidden}
     return x ? Object.assign({}, a, { t: x.t || a.t, desc: a.desc || x.desc || "", r: a.r || x.r || "", owner: x.owner || "" }) : a;
   }
 
+  // A feed record -> the plane object the map works with
+  function toPlane(a, pLat, pLon) {
+    var alt = a.alt_baro === "ground" ? "ground" : first(a.alt_baro, a.alt_geom);
+    return {
+      hex: a.hex,
+      callsign: ((a.flight || "").trim()) || a.r || (a.hex || "").toUpperCase(),
+      flight: (a.flight || "").trim(),
+      reg: a.r || "",
+      type: a.t || "",
+      desc: a.desc || "",
+      owner: a.owner || "",
+      country: countryOf(a.hex),
+      lat: a.lat, lon: a.lon,
+      alt: typeof alt === "number" || alt === "ground" ? alt : null,
+      vr: first(a.baro_rate, a.geom_rate, 0),
+      track: first(a.track, a.true_heading, a.mag_heading),
+      gs: a.gs,
+      sq: a.squawk || "", emg: a.emergency && a.emergency !== "none" ? a.emergency : "",
+      cat: category(a),
+      ice: antarcticFlight(a),
+      heli: isHeli(a),
+      dist: distKm(pLat, pLon, a.lat, a.lon),
+      brg: bearing(pLat, pLon, a.lat, a.lon),
+      homeDist: distKm(LAT, LON, a.lat, a.lon),
+      homeBrg: bearing(LAT, LON, a.lat, a.lon),
+      raw: a
+    };
+  }
+
   var pollSeq = 0, partLast = {}, selFix = null;
   function poll() {
     var seq = ++pollSeq, pLat = cLat, pLon = cLon;
@@ -2155,33 +2188,7 @@ body.infoup main{visibility:hidden}
         if (seq !== pollSeq) return;   // a newer request (map moved) has replaced this one
         aircraft = (j.ac || []).filter(function (a) {
           return a.lat != null && a.lon != null && (a.seen_pos == null || a.seen_pos < 60) && !isTestTarget(a);
-        }).map(withInfo).map(function (a) {
-          var alt = a.alt_baro === "ground" ? "ground" : first(a.alt_baro, a.alt_geom);
-          return {
-            hex: a.hex,
-            callsign: ((a.flight || "").trim()) || a.r || (a.hex || "").toUpperCase(),
-            flight: (a.flight || "").trim(),
-            reg: a.r || "",
-            type: a.t || "",
-            desc: a.desc || "",
-            owner: a.owner || "",
-            country: countryOf(a.hex),
-            lat: a.lat, lon: a.lon,
-            alt: typeof alt === "number" || alt === "ground" ? alt : null,
-            vr: first(a.baro_rate, a.geom_rate, 0),
-            track: first(a.track, a.true_heading, a.mag_heading),
-            gs: a.gs,
-            sq: a.squawk || "", emg: a.emergency && a.emergency !== "none" ? a.emergency : "",
-            cat: category(a),
-            ice: antarcticFlight(a),
-            heli: isHeli(a),
-            dist: distKm(pLat, pLon, a.lat, a.lon),
-            brg: bearing(pLat, pLon, a.lat, a.lon),
-            homeDist: distKm(LAT, LON, a.lat, a.lon),
-            homeBrg: bearing(LAT, LON, a.lat, a.lon),
-            raw: a
-          };
-        }).sort(function (x, y) { return x.dist - y.dist; });
+        }).map(withInfo).map(function (a) { return toPlane(a, pLat, pLon); }).sort(function (x, y) { return x.dist - y.dist; });
         recordTrails(aircraft);
         try { martonCheck(aircraft); } catch (me) { if (window.console) console.error("marton", me); }
         if (okParts) lastOk = Date.now();   // reused answers don't count as fresh
@@ -2569,7 +2576,7 @@ body.infoup main{visibility:hidden}
 
   // Panels on the right (voice settings, rare list): only one open at a time
   function showPop(id) {
-    ["voicepanel", "rarepanel", "huntpanel", "emgpanel", "contpanel", "martonpanel"].forEach(function (p) { $(p).hidden = p !== id || !$(p).hidden; });
+    ["voicepanel", "rarepanel", "huntpanel", "emgpanel", "contpanel", "martonpanel", "awaypanel"].forEach(function (p) { $(p).hidden = p !== id || !$(p).hidden; });
     delSel = {}; drawTrash();
     if (id === "rarepanel" && !$(id).hidden) drawRareList();
     if (id === "huntpanel" && !$(id).hidden) drawHuntList();
@@ -2595,7 +2602,7 @@ body.infoup main{visibility:hidden}
   Array.prototype.forEach.call(document.querySelectorAll(".popclose"), function (b) {
     b.addEventListener("click", function (e) { e.stopPropagation(); showPop(null); });
   });
-  ["mapbtns2", "voicepanel", "rarepanel", "huntpanel", "emgpanel", "contpanel", "martonpanel", "card", "issbadge"].forEach(function (id) {
+  ["mapbtns2", "voicepanel", "rarepanel", "huntpanel", "emgpanel", "contpanel", "martonpanel", "awaypanel", "card", "issbadge"].forEach(function (id) {
     ["mousedown", "touchstart", "pointerdown", "dblclick", "wheel", "click"].forEach(function (ev) {
       $(id).addEventListener(ev, function (e) { e.stopPropagation(); });
     });
@@ -2752,9 +2759,11 @@ body.infoup main{visibility:hidden}
     return /drone|uav|unmanned|water bomber|air-?crane/i.test((why || "") + " " + (ty || ""));
   }
   function noCont(t, why) { return !!(t && NO_CONT[t]) || /trainer/i.test(why || ""); }
+  var clockT = 0;   // while the "while you were away" log is replayed, the time of the sighting being replayed
+  function nowMs() { return clockT || Date.now(); }
   function contNote(a, why, at) {   // add or refresh one plane on the Continents list
     if (noCont(a.type, why) || !contAllowed(a.type, why, a.desc, typeName(a))) return;
-    var now = Date.now(), r = at[a.hex];
+    var now = nowMs(), r = at[a.hex];
     if (!r || now - r.last > 6 * 3600000) {
       if (r) contList.splice(contList.indexOf(r), 1);
       r = at[a.hex] = { hex: a.hex, t: now }; contList.push(r);
@@ -4377,7 +4386,7 @@ body.infoup main{visibility:hidden}
   }
   var JET_TRAINERS = { T38: 1, HAWK: 1, M346: 1, L39: 1, L29: 1, L159: 1, T50: 1, T45: 1, T37: 1 };
   function noteRare(a, why) {   // returns true if it's new: not seen in the last 6 hours, or off on another flight
-    var now = Date.now(), gnd = a.alt === "ground", fk = flightKey(a.flight, a.reg);
+    var now = nowMs(), gnd = a.alt === "ground", fk = flightKey(a.flight, a.reg);
     if (banned(a.hex)) return false;   // deleted from the list a short while ago
     if (typeof a.lat === "number" && !nearNZ(a.lat, a.lon) && !/^(Antarctic flight|Research|South of NZ)$/.test(why || "")) {   // the Rare list is only for planes within 5500 km; rare planes seen further away go on the Continents list
       contNote(a, why, contIndex()); contSave(); if (!$("contpanel").hidden) drawContinents();
@@ -5622,6 +5631,94 @@ body.infoup main{visibility:hidden}
     }
     if (lastOk && Date.now() - lastOk > 60000) setStatus("Data is stale – retrying");
   }
+
+
+  // ---------- While you were away ----------
+  // When the Hub is switched on again after a while, shows what the Rare, Continents and Marton lists caught while it was off
+  // and in the days before. The saved lists only hold what the map saw itself, so the gap is filled from the recorder
+  // (worker/recorder.js, read through /api/log): its sightings go through the same rules as the live feed. Needs RECORDER_URL on the Pages site.
+  var lastOn = store.get("lastOn", 0), AWAY_MIN_MS = 30 * 60000;
+  function markOn() { store.set("lastOn", Date.now()); }
+  markOn(); setInterval(markOn, 60000);
+  function replayLog(j) {
+    var sights = (j.sights || []).slice().sort(function (x, y) { return x.first - y.first; });
+    sights.forEach(function (s) {
+      var a;
+      try { a = toPlane(s.raw, LAT, LON); } catch (e) { return; }
+      var why = rareWhy(a) || (s.w ? (WORLD_RARE[a.type] || (a.cat === "mil" || a.cat === "mtr" ? "Military" : "Rare")) : "");
+      if (!why) return;
+      clockT = s.first;
+      try { noteRare(a, why); } catch (e) { if (window.console) console.error("catch-up", e); }
+      clockT = 0;
+      [rareList, contList].forEach(function (l) {   // the entry now spans the whole time the recorder watched it
+        for (var i = 0; i < l.length; i++) if (l[i].hex === a.hex) { l[i].last = Math.max(l[i].last || 0, s.last); break; }
+      });
+    });
+    rareList.sort(function (x, y) { return y.t - x.t; });
+    store.set("rare", rareList); contSave(); rareCount();
+    // Marton landings and take-offs
+    (j.marton || []).slice().sort(function (x, y) { return x.t - y.t; }).forEach(function (e) {
+      var dup = false, i;
+      for (i = 0; i < martonLog.length; i++) {
+        var o = martonLog[i];
+        if (o.hex !== e.hex || Math.abs(o.t - e.t) > 4 * 60000) continue;
+        if (o.kind === e.kind) dup = true;
+        else if (e.kind === "off" && o.kind === "land" && e.t >= o.t) { o.tg = true; o.touch = (o.touch || 0) + 1; dup = true; }
+      }
+      if (dup) return;
+      var a = toPlane({ hex: e.hex, flight: e.flight, r: e.r, t: e.ty, desc: e.desc, lat: e.lat, lon: e.lon, alt_baro: e.alt || "ground", gs: 0 }, LAT, LON);
+      martonLog.push({ id: e.t + "-" + e.hex, hex: e.hex, kind: e.kind, t: e.t, cs: e.flight || e.r || e.hex.toUpperCase(), reg: e.r, ty: typeName(a) + (a.type ? " (" + a.type + ")" : ""),
+        type: a.type, cat: a.cat, heli: !!a.heli, lat: e.lat, lon: e.lon, gs: e.gs || 0, alt: e.alt || 0, inferred: !!e.inferred, path: [] });
+    });
+    martonLog.sort(function (x, y) { return y.t - x.t; });
+    saveMarton();
+  }
+  function awayEntries(t0, t1) {   // everything the three lists caught between two times, newest first
+    var out = [];
+    rareList.forEach(function (r) { if (r.t >= t0 && r.t < t1 && r.why !== "Emergency") out.push({ t: r.t, tag: "Rare", name: r.cs || r.reg || r.hex.toUpperCase(), what: r.ty, why: r.why }); });
+    contList.forEach(function (r) { if (r.t >= t0 && r.t < t1) out.push({ t: r.t, tag: "Continents", name: r.cs || r.reg || r.hex.toUpperCase(), what: r.ty, why: r.why }); });
+    martonLog.forEach(function (r) { if (r.t >= t0 && r.t < t1) out.push({ t: r.t, tag: r.kind === "land" ? "Marton landing" : "Marton take-off", name: r.cs || r.reg || r.hex.toUpperCase(), what: r.ty, why: "" }); });
+    return out.sort(function (x, y) { return y.t - x.t; });
+  }
+  function drawAway(from, now, logOk) {
+    var away = awayEntries(from, now + 1), before = awayEntries(from - 3 * 86400000, from), html = "";
+    function tally(l) {
+      var n = { Rare: 0, Continents: 0, "Marton landing": 0, "Marton take-off": 0 };
+      l.forEach(function (x) { n[x.tag]++; });
+      return n.Rare + " rare · " + n.Continents + " continents · " + n["Marton landing"] + " landings · " + n["Marton take-off"] + " take-offs";
+    }
+    html += '<div class="note">Off for ' + esc(offFor(now - from)) + " (since " + esc(when(from)) + "). " + (logOk ? "" : "The cloud recorder isn't connected, so only what the map saw itself is listed.") + "</div>";
+    html += '<div class="rday">While off: ' + esc(tally(away)) + "</div>";
+    if (!away.length) html += '<div class="note">Nothing rare was noted' + (logOk ? " while it was off." : " (nothing recorded while off).") + "</div>";
+    away.slice(0, 40).forEach(function (x) {
+      html += '<div class="rr" style="cursor:default"><span class="rm"><span class="rc">' + esc(x.name) + '</span><span class="rt">' + esc(x.what || "") + (x.why ? " · " + esc(x.why) : "") + '</span></span><span class="rw">' + esc(x.tag) + "<br>" + esc(when(x.t)) + "</span></div>";
+    });
+    if (away.length > 40) html += '<div class="note">…and ' + (away.length - 40) + " more in the lists.</div>";
+    html += '<div class="rday">The 3 days before: ' + esc(tally(before)) + "</div>";
+    before.slice(0, 15).forEach(function (x) {
+      html += '<div class="rr" style="cursor:default"><span class="rm"><span class="rc">' + esc(x.name) + '</span><span class="rt">' + esc(x.what || "") + (x.why ? " · " + esc(x.why) : "") + '</span></span><span class="rw">' + esc(x.tag) + "<br>" + esc(when(x.t)) + "</span></div>";
+    });
+    $("awayrows").innerHTML = html;
+  }
+  function offFor(ms) {
+    var h = Math.round(ms / 3600000);
+    return h < 1 ? hm(ms) : h < 48 ? h + " h" : Math.floor(h / 24) + " days " + (h % 24) + " h";
+  }
+  (function () {
+    var now0 = Date.now(), from = typeof lastOn === "number" ? lastOn : 0, away = from > 0 && now0 - from >= AWAY_MIN_MS;
+    var url = (P.get("feed") || "/api/feed").replace(/feed$/, "log") + "?since=" + (from ? from - 3600000 : now0 - 3 * 86400000);
+    function show(logOk) {
+      if (!away) return;
+      drawAway(from, Date.now(), logOk);
+      if ($("awaypanel").hidden) showPop("awaypanel");
+      setTimeout(function () { if (!$("awaypanel").hidden) showPop(null); }, 120000);   // an unattended Hub tidies up after two minutes
+    }
+    fetch(url, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : { ok: false }; }).catch(function () { return { ok: false }; })
+      .then(function (j) {
+        if (j && j.ok) { try { replayLog(j); } catch (e) { if (window.console) console.error("catch-up", e); } }
+        show(!!(j && j.ok));
+      });
+  })();
 
   $("place").textContent = PLACE;
   $("homeName").textContent = PLACE;

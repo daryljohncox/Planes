@@ -1,0 +1,11 @@
+# Plane recorder: a Cloudflare Worker that watches the sky every minute while the Hub is off.
+# Deploy:  cd worker && npx wrangler deploy      (see worker/README.md)
+name = "planes-recorder"
+main = "recorder.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "LOG"
