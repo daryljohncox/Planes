@@ -2722,11 +2722,32 @@ body.infoup main{visibility:hidden}
     F22: 1, F35: 1, F117: 1, SU57: 1, J20: 1, J35: 1,
     Q4: 1, Q9: 1, RQ4: 1, MQ9: 1, Q1: 1, MQ1: 1, RQ7: 1, TB2: 1, MQ4: 1, RQ1: 1,
     CL2T: 1, CL41: 1, S64: 1, MI26: 1,
+    H64: 1, AH64: 1, TIGR: 1, MI24: 1, MI28: 1, KA52: 1, Z10: 1, Z19: 1, AH1: 1, H1: 1, MI35: 1,
     A124: 1, AN22: 1, A225: 1, A3ST: 1, A337: 1, BLCF: 1, BELF: 1, SGUP: 1, CONC: 1, B74S: 1, ZEPP: 1, SHIP: 1,
     SPIT: 1, HURI: 1, P38: 1, P51: 1, P40: 1, B17: 1, B24: 1, B25: 1, B29: 1, LANC: 1, MOSQ: 1, F4U: 1, JU52: 1, PBY5: 1, CAT: 1
   };
+  // Special flights: flown under a mission callsign, so the purpose is known: [callsign pattern, short tag, what the flight is for].
+  // Best-effort and by callsign only, so add more here as they turn up. Shown on Continents and explained on the info page.
+  var SPECIAL_FLIGHTS = [
+    [/^(FORTE|LAGR)\d/, "Global Hawk mission", "A US RQ-4 Global Hawk surveillance drone on a long-range reconnaissance patrol, controlled from the ground and able to stay up for about 30 hours."],
+    [/^(JAKE|RIVET|OLIVE|COBRA|HOMER|IRON)\d/, "Spy plane patrol", "A signals-intelligence (RC-135 type) patrol, listening to radar and radio traffic from international airspace."],
+    [/^DOOM\d/, "Bomber mission", "A US B-2 stealth bomber on a long-range training or deterrence mission, often flown non-stop from Whiteman Air Force Base, Missouri."],
+    [/^(NATO|MAGIC)\d/, "NATO radar patrol", "A NATO E-3 AWACS radar plane watching the skies over alliance airspace and directing fighters."],
+    [/^(SPAR|EXEC)\d/, "Senior government flight", "A US government VIP transport carrying senior officials (Air Force SPAR flights or FAA/executive transport)."],
+    [/^(LIFEGUARD|MEDEVAC|AIRAMB)/, "Priority medical flight", "A priority medical flight: moving a patient, a transplant organ or a medical team, with air traffic control giving it priority."],
+    [/^(NOAA|TEAL)\d/, "Storm research flight", "A NOAA or Air Force Reserve 'hurricane hunter' flying into or around a storm to measure it for forecasters."],
+    [/^NASA\d/, "NASA research flight", "A NASA research aircraft on a science or test flight."],
+    [/^(KING|PEDRO|JOLLY)\d/, "Combat rescue", "A military combat search-and-rescue aircraft, on a rescue, exercise or recovery mission."],
+    [/^(UNHAS|WFP|REDCROSS|UN)\d/, "Humanitarian flight", "An aid flight for the United Nations, the World Food Programme or the Red Cross, carrying relief supplies or aid workers."]
+  ];
+  function specialOf(cs) {
+    cs = String(cs || "").trim().toUpperCase();
+    if (!cs) return null;
+    for (var i = 0; i < SPECIAL_FLIGHTS.length; i++) if (SPECIAL_FLIGHTS[i][0].test(cs)) return SPECIAL_FLIGHTS[i];
+    return null;
+  }
   function contAllowed(t, why, desc, ty) {
-    if (/^VIP/i.test(why || "")) return true;
+    if (/^VIP|^Special flight/i.test(why || "")) return true;
     if (t && (CONT_KEEP[t] || isAntonov(t, desc))) return true;
     return /drone|uav|unmanned|water bomber|air-?crane/i.test((why || "") + " " + (ty || ""));
   }
@@ -2758,7 +2779,7 @@ body.infoup main{visibility:hidden}
       if (banned(a.hex)) return;
       var why = a.why || WORLD_RARE[a.type] || (a.cat === "mil" || a.cat === "mtr" ? "Military" : "Rare");
       contNote(a, why, at);
-      if (nearNZ(a.lat, a.lon)) noteRare(a, why);   // only finds near NZ go on the Rare list
+      if (nearNZ(a.lat, a.lon) && !/^Special flight/.test(why)) noteRare(a, why);   // only finds near NZ go on the Rare list
     });
     contSave();
   }
@@ -2887,7 +2908,7 @@ body.infoup main{visibility:hidden}
   ];
   var scanMsg = "";
   function sweepWanted(x) {   // cheap pre-check, so thousands of ordinary planes don't each get the full treatment
-    return !!x.t && (!!WORLD_RARE[x.t] || !!RARE_TYPES[x.t] || isAntonov(x.t, x.desc)) || milRare(x) || !!vipOf(x.flight, x.r, x.ownOp || x.owner, "");
+    return !!x.t && (!!WORLD_RARE[x.t] || !!RARE_TYPES[x.t] || isAntonov(x.t, x.desc)) || milRare(x) || !!vipOf(x.flight, x.r, x.ownOp || x.owner, "") || !!specialOf(x.flight);
   }
   function worldScan(force, manual) {
     if (scanBusy || (!force && scanAt && Date.now() - scanAt < 180000)) return;
@@ -2916,6 +2937,7 @@ body.infoup main{visibility:hidden}
                 if (seen[x.hex] || x.lat == null || x.lon == null || (x.seen_pos != null && x.seen_pos > 300) || !sweepWanted(x)) continue;
                 var a = bgPlane(x, { lat: LAT, lon: LON }), w = rareWhy(a);
                 if (w && w !== "South of NZ" && w !== "Emergency") a.why = w;
+                var sp = specialOf(x.flight); if (sp && (!w || w === "Military" || /military$/i.test(w))) a.why = "Special flight: " + sp[1];
                 seen[x.hex] = 1; found.push(a);
               }
               if (i < acs.length) setTimeout(chunk, 30); else done();
@@ -3796,6 +3818,12 @@ body.infoup main{visibility:hidden}
     var cs = (f.flight || "").trim().toUpperCase(), t = f.type || "", c = f.cat, i, out = [];
     for (i = 0; i < AIRLINE_INFO.length; i++) if (AIRLINE_INFO[i][0].test(cs)) { out = AIRLINE_INFO[i][1][1].slice(); var title = AIRLINE_INFO[i][1][0]; break; }
     var vb = vipBio(f); if (vb) { out = vb[1].slice(); title = vb[0]; }
+    var sp = !vb && specialOf(f.flight);
+    if (sp) {
+      var dest = ""; try { dest = whereTo(f); } catch (e) {}
+      out = ["Special flight: " + sp[1] + ".", "What it is for: " + sp[2], "Going: " + (dest ? dest + "." : "destination not published; military and mission flights often don't file a public route.")];
+      title = "Special flight";
+    }
     var tf = TYPE_FACTS[t], nm = typeName(f);
     if (tf) out.push("Aircraft: the " + nm + " seats " + tf[0] + ", cruises about " + fmtN(tf[1]) + " km/h" + (tf[2] ? " and can fly about " + fmtN(tf[2]) + " km without refuelling." : "."));
     var h = hoursFor(f, c, t);
