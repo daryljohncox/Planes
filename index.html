@@ -4954,6 +4954,42 @@ body.infoup main{visibility:hidden}
     else { rec.air = Math.max(1, Math.round((rec.t / 1000 - t0) / 60)); rec.airPlus = true; }
     return !startsAir;
   }
+  // A few minutes after a landing / take-off, ask Flightradar24 (from this browser) for that flight's full record: where it came
+  // from / went to, when it left, the whole path, how long it flew. Fills in what the feed and track lookup couldn't.
+  function martonFr24(rec) {
+    var tS = rec.t / 1000, land = rec.kind === "land";
+    delete fr24Req[rec.reg];   // always ask afresh: a cached answer from before it landed would be stale
+    return fr24(rec.reg).then(function (j) {
+      var fl = null;
+      j.result.response.data.forEach(function (d) {
+        var rt = (d.time && d.time.real) || {}, key = land ? rt.arrival : rt.departure;
+        if (!rt.departure || !key || Math.abs(key - tS) > 1500) return;
+        if (!fl || Math.abs(key - tS) < Math.abs((land ? fl.time.real.arrival : fl.time.real.departure) - tS)) fl = d;
+      });
+      if (!fl || !fl.identification || !fl.identification.id) return false;
+      var rt = fl.time.real, ap = fl.airport || {};
+      function nm(x) { return x && x.name ? x.name.replace(/ (International |Regional )?(Airport|Aerodrome|Airfield)$/i, "") : ""; }
+      return getJSON("https://api.flightradar24.com/common/v1/flight-playback.json?flightId=" + fl.identification.id + "&timestamp=" + rt.departure).then(function (pj) {
+        var tr = pj && pj.result && pj.result.response && pj.result.response.data && pj.result.response.data.flight && pj.result.response.data.flight.track;
+        if (!Array.isArray(tr) || tr.length < 2) return false;
+        tr = tr.filter(function (p) { return typeof p.latitude === "number" && typeof p.longitude === "number"; });
+        var mx = 0;
+        tr.forEach(function (p) { var ft = p.altitude && p.altitude.feet; if (typeof ft === "number" && ft > mx) mx = ft; });
+        rec.path = martonThin(tr.map(function (p) { return [p.latitude, p.longitude]; }));
+        rec.alt = Math.max(rec.alt || 0, mx);
+        if (land) {
+          rec.from = nm(ap.origin) || placeName([tr[0].latitude, tr[0].longitude]) || rec.from;
+          rec.up = rt.departure * 1000; rec.upSure = true; rec.airPlus = false;
+          rec.air = Math.max(1, Math.round((rt.arrival - rt.departure) / 60));
+        } else {
+          rec.to = nm(ap.destination) || (rt.arrival ? placeName([tr[tr.length - 1].latitude, tr[tr.length - 1].longitude]) : "") || rec.to;
+          if (rt.arrival) rec.air = Math.max(1, Math.round((rt.arrival - rt.departure) / 60));
+        }
+        return land || !!rt.arrival;   // a take-off still in the air gets looked at again
+      });
+    });
+  }
+  var mFrBusy = {};
   function martonAdd(kind, a, st, extra) {
     var now = Date.now(), t = extra && extra.t || now, i;
     // a touch-and-go (down then straight up again) is one entry
@@ -5066,6 +5102,11 @@ body.infoup main{visibility:hidden}
       if (r.kind === "land" && !r.enr && now - r.t < 20 * 60000 && now - r.t > 20000 && r.f) {
         if (martonEnrich(r)) { r.enr = 1; delete r.f; ch = true; } else if (traceCache[r.hex] && traceCache[r.hex] !== "pending" && now - r.t > 6 * 60000) { r.enr = 1; delete r.f; ch = true; }
       } else if (r.f && r.kind === "land" && now - r.t >= 20 * 60000) { delete r.f; ch = true; }
+    });
+    martonLog.forEach(function (r) {   // ask Flightradar24 about each finished entry (up to 6 tries, 10 min apart, for 4 hours)
+      if (r.fr || !r.reg || mFrBusy[r.id] || now - r.t < 4 * 60000 || now - r.t > 4 * 3600000 || (r.frTry || 0) >= 6 || (r.frAt && now - r.frAt < 10 * 60000)) return;
+      mFrBusy[r.id] = true; r.frAt = now; r.frTry = (r.frTry || 0) + 1;
+      martonFr24(r).then(function (done) { delete mFrBusy[r.id]; if (done) r.fr = 1; saveMarton(); }).catch(function () { delete mFrBusy[r.id]; });
     });
     if (ch) saveMarton();
   }
