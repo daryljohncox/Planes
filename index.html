@@ -2471,7 +2471,7 @@ body.infoup main{visibility:hidden}
         return v;
       } catch (e) { return d; }
     },
-    set: function (k, v) { try { localStorage.setItem("planes." + k, JSON.stringify(v)); } catch (e) { /* not saved */ } }
+    set: function (k, v) { try { localStorage.setItem("planes." + k, JSON.stringify(v)); return true; } catch (e) { return false; /* not saved */ } }
   };
 
   // ---------- NZ towns (towns.json, from GeoNames – rebuild with tools/build-towns.py) ----------
@@ -4966,7 +4966,15 @@ body.infoup main{visibility:hidden}
   try { martonRange = localStorage.getItem("planes.martonrange") || "all"; } catch (e) { /* none */ }
   function saveMarton() {
     martonLog = martonLog.filter(function (r) { return Date.now() - r.t < MARTON_LOG_MS; }).slice(0, MARTON_KEEP);
-    store.set("marton", martonLog); martonCount();
+    // If the browser's storage is full the whole list silently stopped saving (so routes added later were lost on reload):
+    // free space by dropping the saved route of the oldest entries first, then the oldest entries, until it fits
+    var tries = 0, cut = martonLog.length;
+    while (!store.set("marton", martonLog) && tries++ < 40) {
+      cut = Math.max(0, cut - Math.max(10, Math.ceil(martonLog.length / 10)));
+      for (var i = martonLog.length - 1; i >= cut; i--) if (martonLog[i].path && martonLog[i].path.length) martonLog[i].path = [];
+      if (cut === 0) { martonLog = martonLog.slice(0, Math.max(10, Math.floor(martonLog.length * 0.8))); }
+    }
+    martonCount();
     if (!$("martonpanel").hidden) drawMartonList();
   }
   function martonCount() {
@@ -4981,7 +4989,7 @@ body.infoup main{visibility:hidden}
     return pl.name ? pl.name.replace(/ (International |Regional )?(Airport|Aerodrome|Airfield)$/i, "") : pl.iata;
   }
   function martonThin(pts) {   // keep a saved path small
-    var out = [], k = pts.length <= 150 ? 1 : Math.ceil(pts.length / 150), i;
+    var out = [], k = pts.length <= 100 ? 1 : Math.ceil(pts.length / 100), i;
     for (i = 0; i < pts.length; i += k) out.push(pts[i]);
     if (k > 1) out.push(pts[pts.length - 1]);
     return out.map(function (p) { return [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]; });   // 4 decimals (~10 m) keeps 30 days of paths small enough to save
