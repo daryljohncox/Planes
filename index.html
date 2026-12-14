@@ -4527,9 +4527,19 @@ body.infoup main{visibility:hidden}
   }
   function gonePath(f) {
     var rec = f.gone, hist = traceFor(f.hex, f) || [];
-    if (hist.length > 1 && hist[hist.length - 1][3] >= rec.t / 1000)
-      return { pts: hist.map(function (p) { return [p[0], p[1]]; }), src: "trace" };
-    return { pts: (rec.path || []).slice(), src: "saved" };
+    var saved = (rec.path || []).slice();
+    function reach(pts) {   // how far a route stretches (km corner to corner)
+      if (pts.length < 2) return 0;
+      var la0 = 90, la1 = -90, lo0 = 360, lo1 = -360;
+      pts.forEach(function (p) { la0 = Math.min(la0, p[0]); la1 = Math.max(la1, p[0]); lo0 = Math.min(lo0, p[1]); lo1 = Math.max(lo1, p[1]); });
+      return distKm(la0, lo0, la1, lo1);
+    }
+    if (hist.length > 1 && hist[hist.length - 1][3] >= rec.t / 1000) {
+      var tr = hist.map(function (p) { return [p[0], p[1]]; });
+      // after a landing the track lookup can hold only the parked plane (a dot): keep the saved route if it is longer
+      if (reach(tr) >= reach(saved)) return { pts: tr, src: "trace" };
+    }
+    return { pts: saved, src: "saved" };
   }
   // "From → To" for a recorded route: the airport (or else town) nearest each end
   function placeAt(p) {
