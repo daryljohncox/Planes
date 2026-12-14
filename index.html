@@ -60,6 +60,9 @@ main{flex:1;display:flex;gap:1.2vw;min-height:0}
 #keybtn:active{background:#24406b}
 #stepbtns{position:absolute;left:1.4vh;bottom:7vh;z-index:1000;display:flex;gap:1.2vh}
 #hourbtn{position:absolute;right:1.4vh;bottom:7vh;z-index:1000}
+#stopbtn{position:absolute;right:1.4vh;bottom:calc(7vh + max(7vh,44px) + 1.2vh);z-index:1000;width:max(8.4vh,52px);height:max(8.4vh,52px);padding:0;border:0;background:none;cursor:pointer;filter:drop-shadow(0 .5vh 1.2vh rgba(0,0,0,.65))}
+#stopbtn svg{width:100%;height:100%;display:block}
+#stopbtn:active{transform:scale(.93)}
 #stepbtns .mbtn{width:max(7vh,44px);justify-content:center;padding:0;font-size:4.4vh;line-height:1}
 #zoombtns{position:absolute;top:calc(2.6vh + max(7vh,44px));left:1.4vh;z-index:1000;display:flex;flex-direction:column;gap:1.2vh;align-items:flex-start}
 #keybtn .dots{display:flex;gap:.4vh}
@@ -467,6 +470,7 @@ body.infoup main{visibility:hidden}
       <button id="stepin" class="mbtn" type="button" aria-label="Zoom in 25 km">+</button>
       <button id="stepout" class="mbtn" type="button" aria-label="Zoom out 25 km">−</button>
     </div>
+    <button id="stopbtn" type="button" aria-label="Stop talking"><svg viewBox="0 0 100 100"><polygon points="30,3 70,3 97,30 97,70 70,97 30,97 3,70 3,30" fill="#d7141a" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><polygon points="31,10 69,10 90,31 90,69 69,90 31,90 10,69 10,31" fill="none" stroke="#fff" stroke-width="2.5"/><text x="50" y="62" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="30" fill="#fff">STOP</text></svg></button>
     <button id="hourbtn" class="mbtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Hourly update</span></button>
     <div id="mapbtns2">
       <button id="voicebtn" class="mbtn" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg><span>Voice</span></button>
@@ -3208,11 +3212,15 @@ body.infoup main{visibility:hidden}
       });
     });
   }
+  var sayGen = 0;   // bumped by stopSpeaking so a cut-off announcement doesn't carry on with the queue
   function stopSpeaking() {
-    sayQ.length = 0;
+    sayGen++; sayQ.length = 0; saying = false;
     try { player.pause(); } catch (e) {}
+    try { if (sample) sample.pause(); } catch (e) {}
     if (window.speechSynthesis) speechSynthesis.cancel();
+    try { var c = $("card"); if (c) c.hidden = true; } catch (e) {}
   }
+  $("stopbtn").addEventListener("click", function (e) { e.stopPropagation(); stopSpeaking(); });
   // Announcements queue: one at a time, never over each other.
   // Item: { text | make(): text, chime, hex, card: {cs, tag, kind}, wait(): true while not ready (e.g. route lookup) }
   var sayQ = [], saying = false;
@@ -3230,11 +3238,12 @@ body.infoup main{visibility:hidden}
     var text = item.make ? item.make() : item.text;
     if (!text) { nextSay(); return; }
     saying = true;
+    var gen = sayGen;
     if (item.card) showCard(item, text);
     if (item.hex) { flashUntil[item.hex] = Date.now() + 12000; render(); }
     (VOICE.chime || item.chime === "alarm" || item.chime === "eagle" ? chime(item.chime || "ding") : Promise.resolve())
-      .then(function () { return speakText(text); })
-      .then(function () { saying = false; setTimeout(nextSay, 600); });
+      .then(function () { return gen === sayGen ? speakText(text) : null; })
+      .then(function () { if (gen !== sayGen) return; saying = false; setTimeout(nextSay, 600); });
   }
 
   // ---------- what to say ----------
