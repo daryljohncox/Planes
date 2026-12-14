@@ -2697,10 +2697,10 @@ body.infoup main{visibility:hidden}
   try { contRange = localStorage.getItem("planes.contrange") || "month"; } catch (e) { /* none */ }
   try { contShut = JSON.parse(sessionStorage.getItem("planes.contshut") || "{}") || {}; } catch (e) { /* none */ }
   var scanAt = 0, scanBusy = false, scanDone = 0, scanTotal = 0, scanErr = 0, contSel = "", contTab = "scan";
-  // Worldwide emergency squawks (7700 / 7600 / 7500), kept 30 days; radio / transponder emergencies only, no news
-  var wemg = store.get("wemg", []).filter(function (r) { return Date.now() - r.last < 30 * 86400000; });
-  // Everything the scan finds is kept for 30 days (like the rare list), whatever part of the world the map is showing
-  var CONT_DAYS_MS = 30 * 86400000, SCAN_EVERY_MS = 15 * 60000;
+  // Worldwide emergency squawks (7700 / 7600 / 7500), kept 14 days; radio / transponder emergencies only, no news
+  var wemg = store.get("wemg", []).filter(function (r) { return Date.now() - r.last < 14 * 86400000; });
+  // Everything the scan finds is kept for 14 days (like the rare list), whatever part of the world the map is showing
+  var CONT_DAYS_MS = 14 * 86400000, SCAN_EVERY_MS = 15 * 60000;
   var contList = store.get("cont", []).filter(function (r) { return Date.now() - r.last < CONT_DAYS_MS && !(r.type === "P3" || r.type === "P1" || (r.type === "P8" && !/^NZ/i.test(r.reg || "")) || (/antonov/i.test(r.why || "") && !/^(AN22|A124|A225)$/.test(r.type || "")) || r.type === "PITS" || r.type === "EXTR" || r.type === "E300"); });   // (the military clean-up runs later, once RARE_TYPES exists)   // [{hex, cs, ty, why, reg, country, cont, t, last, lat, lon, alt}]
   // The Rare list is for New Zealand and the nearby Pacific; the rest of the world lives under Continents
   // (within 5500 km of home, plus all of Australia)
@@ -2857,7 +2857,7 @@ body.infoup main{visibility:hidden}
     if (contTab === "emg") {
       $("conttitle").textContent = "";
       var day = null;
-      $("controws").innerHTML = !wemg.length ? '<div class="note">No emergencies in the last 30 days. Planes squawking 7700 (emergency), 7600 (radio failure) or 7500 (hijack) anywhere in the world show up here, checked every minute. No news stories.</div>' : wemg.map(function (r) {
+      $("controws").innerHTML = !wemg.length ? '<div class="note">No emergencies in the last 14 days. Planes squawking 7700 (emergency), 7600 (radio failure) or 7500 (hijack) anywhere in the world show up here, checked every minute. No news stories.</div>' : wemg.map(function (r) {
         var d = dayLabel(r.t), h = "";
         if (d !== day) { day = d; h = '<div class="rday">' + esc(d) + "</div>"; }
         return h + wemgRow(r);
@@ -2868,13 +2868,13 @@ body.infoup main{visibility:hidden}
     if (!contSel) {
       $("conttitle").textContent = "Scan for rare planes";
       var names = CONTINENTS.map(function (c) { return c[0]; }).concat(["Elsewhere"]);
-      $("controws").innerHTML = '<div class="note">Pick a continent. The world is swept in the background every 15 minutes (or press Scan to sweep it now) for very rare aircraft: giants like the Beluga and An-124, Concorde, WWII bombers and one-of-a-kind aircraft, plus every Antonov and the special and combat military ones (spy planes, radar planes, bombers, fighters, attack jets, drones). Finds stay for 30 days. Hold a plane for 3 seconds to mark it, then tap the bin to delete.</div>' + busy +
+      $("controws").innerHTML = '<div class="note">Pick a continent. The world is swept in the background every 15 minutes (or press Scan to sweep it now) for very rare aircraft: giants like the Beluga and An-124, Concorde, WWII bombers and one-of-a-kind aircraft, plus every Antonov and the special and combat military ones (spy planes, radar planes, bombers, fighters, attack jets, drones). Finds stay for 14 days. Hold a plane for 3 seconds to mark it, then tap the bin to delete.</div>' + busy +
         names.map(function (n) {
           var all = contList.filter(function (r) { return r.cont === n; }), cnt = all.length;
           var d0 = new Date(); d0.setHours(0, 0, 0, 0);
           var today = all.filter(function (r) { return r.t >= d0.getTime(); }).length;
           if (n === "Elsewhere" && !cnt) return "";
-          return '<button type="button" class="rr" data-cont="' + esc(n) + '"><span class="rm"><span class="rc">' + esc(n) + '</span></span><span class="rw">' + (scanAt || cnt ? today + " today<br>" + cnt + " in 30 days" : "") + "</span></button>";
+          return '<button type="button" class="rr" data-cont="' + esc(n) + '"><span class="rm"><span class="rc">' + esc(n) + '</span></span><span class="rw">' + (scanAt || cnt ? today + " today<br>" + cnt + " in 14 days" : "") + "</span></button>";
         }).join("");
       return;
     }
@@ -2894,7 +2894,7 @@ body.infoup main{visibility:hidden}
       return '<button type="button" data-crange="' + x[0] + '"' + (contRange === x[0] ? ' class="on"' : "") + ">" + x[1] + "</button>";
     }).join("") + "</div>";
     $("controws").innerHTML = head + seg + busy +
-      (!list.length ? '<div class="note">' + (scanBusy || !scanAt ? "Nothing yet" : "No very rare aircraft seen over " + esc(contSel) + (contRange === "today" ? " today" : contRange === "week" ? " in the last 7 days" : " in the last 30 days")) + ".</div>" : keys.map(function (k) {
+      (!list.length ? '<div class="note">' + (scanBusy || !scanAt ? "Nothing yet" : "No very rare aircraft seen over " + esc(contSel) + (contRange === "today" ? " today" : contRange === "week" ? " in the last 7 days" : " in the last 14 days")) + ".</div>" : keys.map(function (k) {
         var open = !contShut[contSel + "|" + k], day = null;
         return '<div class="grp' + (open ? "" : " shut") + '" data-tg="' + esc(k) + '"><b>' + esc(k) + '</b><button type="button" class="fold" aria-label="' + (open ? "Close" : "Open") + ' this country">' + FOLD_SVG + "</button><span>" + by[k].length + "</span></div>" +
           (open ? by[k].map(function (r) {
@@ -4305,8 +4305,8 @@ body.infoup main{visibility:hidden}
   }
   function isAirliner(a) { return a.cat === "com" || a.cat === "cgo" || !!(a.type && AIRLINER_TYPES[a.type]); }
   function isRare(a) { return !!rareWhy(a); }
-  // Kept for 30 days so missed ones can be checked; the list on the map starts afresh each day (older days below it)
-  var RARE_DAYS_MS = 30 * 86400000;
+  // Kept for 14 days so missed ones can be checked; the list on the map starts afresh each day (older days below it)
+  var RARE_DAYS_MS = 14 * 86400000;
   var rareList = store.get("rare", []).filter(function (r) { return Date.now() - r.t < RARE_DAYS_MS; });   // [{hex, cs, ty, reg, why, t}], newest first
   // Saved before that fix: an Antarctic-coloured plane last seen over the Southern Ocean heading south
   rareList.forEach(function (r) {
@@ -4428,8 +4428,8 @@ body.infoup main{visibility:hidden}
     if (d.toDateString() === now.toDateString()) return time;
     try { return d.toLocaleDateString("en-NZ", { timeZone: TZ, day: "numeric", month: "short" }) + " " + time; } catch (e) { return d.toLocaleDateString() + " " + time; }
   }
-  // Today / last 3 days / 7 days / all 30 days, remembered on this Hub
-  var RARE_RANGES = [["today", "Today"], ["3", "3 days"], ["7", "7 days"], ["all", "All 30 days"]], rareRange = "all";
+  // Today / last 3 days / 7 days / all 14 days, remembered on this Hub
+  var RARE_RANGES = [["today", "Today"], ["3", "3 days"], ["7", "7 days"], ["all", "All 14 days"]], rareRange = "all";
   try { rareRange = localStorage.getItem("planes.rarerange") || "all"; } catch (e) { /* none */ }
   // (emergencies are on their own tab)
   function rareOnly() { return rareList.filter(function (r) { return r.why !== "Emergency"; }); }
@@ -4472,7 +4472,7 @@ body.infoup main{visibility:hidden}
           if (d !== day) { day = d; head = '<div class="rday">' + esc(d) + "</div>"; }
           return head + rareRow(r);
         }).join("") : "");
-    }).join("")) + (rareList.length ? "" : '<div class="note">No rare planes in the last 30 days. Military visitors, Antarctic flights, planes south of NZ, vintage aircraft and unusual types will show up here.</div>');
+    }).join("")) + (rareList.length ? "" : '<div class="note">No rare planes in the last 14 days. Military visitors, Antarctic flights, planes south of NZ, vintage aircraft and unusual types will show up here.</div>');
   }
   function dayLabel(t) {
     var key = function (x) { try { return new Date(x).toLocaleDateString("en-NZ", { timeZone: TZ }); } catch (e) { return new Date(x).toDateString(); } };
@@ -4483,7 +4483,7 @@ body.infoup main{visibility:hidden}
   }
   // ---------- Emergencies tab: emergency squawks the map saw, plus NZ aviation emergencies in the news ----------
   // News stories and Aviation Safety Network entries come from api/incidents.js every 15 minutes and are kept
-  // here for 30 days (like the rare list), so they stay even after they drop off the news feeds.
+  // here for 14 days (like the rare list), so they stay even after they drop off the news feeds.
   var rareTab = "rare";
   try { rareTab = localStorage.getItem("planes.raretab") || "rare"; } catch (e) { /* none */ }
   var emgNews = [];   // news stories were taken off the Emergencies tab
@@ -4496,7 +4496,7 @@ body.infoup main{visibility:hidden}
   }
   function drawEmgList() {
     var day = null, list = emgItems();
-    $("rarerows").innerHTML = !list.length ? '<div class="note">No emergencies in the last 30 days. Planes squawking 7700 / 7600 / 7500 anywhere around NZ show up here. Emergencies from the rest of the world are under Continents.</div>' : list.map(function (x) {
+    $("rarerows").innerHTML = !list.length ? '<div class="note">No emergencies in the last 14 days. Planes squawking 7700 / 7600 / 7500 anywhere around NZ show up here. Emergencies from the rest of the world are under Continents.</div>' : list.map(function (x) {
       var d = x.news && x.news.day ? (function () { try { return new Date(x.t).toLocaleDateString("en-NZ", { timeZone: "UTC" }) === new Date().toLocaleDateString("en-NZ", { timeZone: TZ }) ? "Today" : dayLabel(x.t + 12 * 3600000); } catch (e) { return dayLabel(x.t); } })() : dayLabel(x.t), head = "";
       if (d !== day) { day = d; head = '<div class="rday">' + esc(d) + "</div>"; }
       if (x.sq) {
@@ -4945,14 +4945,14 @@ body.infoup main{visibility:hidden}
     }).join("") : '<div class="note">No Police Eagle hunts in the last 48 hours. A hunt is when one of the Eagles circles over a town.</div>';
   }
 
-  // ---------- Marton landings: every landing at / take-off from Marton, kept 30 days like the Rare list ----------
+  // ---------- Marton landings: every landing at / take-off from Marton, kept 14 days like the Rare list ----------
   // Watches each feed update for planes close to Marton (MARTON_KM of the home pin, or ?mlat= ?mlon= ?mr= km).
   // Landing = a plane that was flying comes down on the ground there, or fades from the feed low over it while it looks
   // like it's coming in to land (small strips often have no ADS-B on the ground): see martonFadeLanding. A low pass that
   // just drops out of coverage doesn't count. Take-off = it lifts off there, or first shows low and climbing over it.
   // The route, time in the air and top speed come from the plane's track (api/trace.js / Flightradar24) and the feed.
   var MLAT = parseFloat(P.get("mlat")) || LAT, MLON = parseFloat(P.get("mlon")) || LON, MARTON_KM = parseFloat(P.get("mr")) || 6;
-  var MARTON_ROUTE_MS = 14 * 86400000, MARTON_LOG_MS = 30 * 86400000, MARTON_KEEP = 1000;
+  var MARTON_ROUTE_MS = 14 * 86400000, MARTON_LOG_MS = 14 * 86400000, MARTON_KEEP = 1000;
   var martonLog = store.get("marton", []).filter(function (r) { return Date.now() - r.t < MARTON_LOG_MS; });   // newest first
   var mPath = {};   // hex -> [[lat, lon, ms]] every plane in the feed, sampled every 15 s: the path kept for a landing / take-off when the track lookup has nothing
   function martonSample(a, now) {
@@ -4962,7 +4962,7 @@ body.infoup main{visibility:hidden}
     if (b.length > 400) b.shift();
   }
   var mTrack = {};   // hex -> live watch: { air, gnd, last, lastA, maxGs, maxAlt, open: record for a flight still being followed after take-off }
-  var MARTON_RANGES = [["today", "Today"], ["3", "3 days"], ["7", "7 days"], ["all", "All 30 days"]], martonRange = "all";
+  var MARTON_RANGES = [["today", "Today"], ["3", "3 days"], ["7", "7 days"], ["all", "All 14 days"]], martonRange = "all";
   try { martonRange = localStorage.getItem("planes.martonrange") || "all"; } catch (e) { /* none */ }
   function saveMarton() {
     martonLog = martonLog.filter(function (r) { return Date.now() - r.t < MARTON_LOG_MS; }).slice(0, MARTON_KEEP);
@@ -4993,7 +4993,7 @@ body.infoup main{visibility:hidden}
     var out = [], k = pts.length <= 100 ? 1 : Math.ceil(pts.length / 100), i;
     for (i = 0; i < pts.length; i += k) out.push(pts[i]);
     if (k > 1) out.push(pts[pts.length - 1]);
-    return out.map(function (p) { return [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]; });   // 4 decimals (~10 m) keeps 30 days of paths small enough to save
+    return out.map(function (p) { return [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]; });   // 4 decimals (~10 m) keeps 14 days of paths small enough to save
   }
   // The flight leg ending now (or starting now): points [lat, lon, ft|"ground", unix_s] from the saved trace plus the live trail
   function martonLeg(hex, f) {
@@ -5187,7 +5187,7 @@ body.infoup main{visibility:hidden}
     $("martonrows").innerHTML = '<div class="rseg">' + MARTON_RANGES.map(function (x) {
       return '<button type="button" data-range="' + x[0] + '"' + (martonRange === x[0] ? ' class="on"' : "") + ">" + x[1] + "</button>";
     }).join("") + "</div>" + (!shown.length ? '<div class="note">' + (martonLog.length ? "No landings or take-offs in this time." :
-      "No landings or take-offs at Marton yet. Any plane that lands at or takes off from Marton is added here, with its route, time in the air and top speed, and kept for 30 days.") + "</div>" : shown.map(function (r) {
+      "No landings or take-offs at Marton yet. Any plane that lands at or takes off from Marton is added here, with its route, time in the air and top speed, and kept for 14 days.") + "</div>" : shown.map(function (r) {
       var d = dayLabel(r.t), head = "", land = r.kind === "land", here = latest(r.hex, null);
       if (d !== day) { day = d; head = '<div class="rday">' + esc(d) + "</div>"; }
       var route = land ? (r.from ? r.from + " → Marton" : "? → Marton") : "Marton → " + (r.to || (r.open ? "…" : "?"));
