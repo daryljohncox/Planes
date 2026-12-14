@@ -5012,8 +5012,9 @@ body.infoup main{visibility:hidden}
   // from / went to, when it left, the whole path, how long it flew. Fills in what the feed and track lookup couldn't.
   function martonFr24(rec) {
     var tS = rec.t / 1000, land = rec.kind === "land";
-    delete fr24Req[rec.reg];   // always ask afresh: a cached answer from before it landed would be stale
-    return fr24(rec.reg).then(function (j) {
+    // always ask afresh (a cached answer from before it landed would be stale), and for the last 30 flights so an older entry is still in it
+    var q = "?query=" + encodeURIComponent(rec.reg.toLowerCase()) + "&fetchBy=reg&page=1&limit=30";
+    return getJSON("https://api.flightradar24.com/common/v1/flight/list.json" + q).catch(function () { delete fr24Req[rec.reg]; return fr24(rec.reg); }).then(function (j) {
       var fl = null;
       j.result.response.data.forEach(function (d) {
         var rt = (d.time && d.time.real) || {}, key = land ? rt.arrival : rt.departure;
@@ -5158,7 +5159,8 @@ body.infoup main{visibility:hidden}
       } else if (r.f && r.kind === "land" && now - r.t >= 20 * 60000) { delete r.f; ch = true; }
     });
     martonLog.forEach(function (r) {   // ask Flightradar24 about each finished entry (up to 6 tries, 10 min apart, for 4 hours)
-      if (r.fr || !r.reg || mFrBusy[r.id] || now - r.t < 4 * 60000 || now - r.t > 4 * 3600000 || (r.frTry || 0) >= 6 || (r.frAt && now - r.frAt < 10 * 60000)) return;
+      var noPath = (r.path || []).length < 2;   // no route yet (e.g. found by the cloud recorder, or the Hub was off): keep asking until Flightradar24 has it
+      if (r.fr || !r.reg || mFrBusy[r.id] || now - r.t < 4 * 60000 || (noPath ? (r.frTry || 0) >= 30 : (now - r.t > 4 * 3600000 || (r.frTry || 0) >= 6)) || (r.frAt && now - r.frAt < (noPath && r.frTry >= 6 ? 60 : 10) * 60000)) return;
       mFrBusy[r.id] = true; r.frAt = now; r.frTry = (r.frTry || 0) + 1;
       martonFr24(r).then(function (done) { delete mFrBusy[r.id]; if (done) r.fr = 1; saveMarton(); }).catch(function () { delete mFrBusy[r.id]; });
     });
@@ -5207,8 +5209,17 @@ body.infoup main{visibility:hidden}
     showPop(null);
     if (selHex) unselect();
     setStatus("");
-    showGone({ hex: rec.hex, cs: rec.cs, reg: rec.reg, ty: rec.ty, type: rec.type, cat: rec.cat, heli: rec.heli, why: rec.kind === "land" ? "Landed at Marton" : "Took off from Marton",
-      t: rec.t, last: rec.t, lat: rec.lat, lon: rec.lon, alt: rec.kind === "land" ? "ground" : undefined, gs: rec.gs ? rec.gs / 1.852 : undefined, path: (rec.path || []).slice() });
+    function open() {
+      showGone({ hex: rec.hex, cs: rec.cs, reg: rec.reg, ty: rec.ty, type: rec.type, cat: rec.cat, heli: rec.heli, why: rec.kind === "land" ? "Landed at Marton" : "Took off from Marton",
+        t: rec.t, last: rec.t, lat: rec.lat, lon: rec.lon, alt: rec.kind === "land" ? "ground" : undefined, gs: rec.gs ? rec.gs / 1.852 : undefined, path: (rec.path || []).slice() });
+    }
+    open();
+    // no route saved: ask Flightradar24 now, then show the route when it arrives
+    if ((rec.path || []).length < 2 && rec.reg && !mFrBusy[rec.id]) {
+      mFrBusy[rec.id] = true; rec.frAt = Date.now();
+      martonFr24(rec).then(function (done) { delete mFrBusy[rec.id]; if (done) rec.fr = 1; saveMarton(); if (selLast && selLast.gone && selLast.hex === rec.hex && (rec.path || []).length > 1) { goneFit = 0; open(); } })
+        .catch(function () { delete mFrBusy[rec.id]; });
+    }
   });
   martonCount();
   $("huntrows").addEventListener("click", function (e) {
