@@ -4952,7 +4952,7 @@ body.infoup main{visibility:hidden}
   // just drops out of coverage doesn't count. Take-off = it lifts off there, or first shows low and climbing over it.
   // The route, time in the air and top speed come from the plane's track (api/trace.js / Flightradar24) and the feed.
   var MLAT = parseFloat(P.get("mlat")) || LAT, MLON = parseFloat(P.get("mlon")) || LON, MARTON_KM = parseFloat(P.get("mr")) || 6;
-  var MARTON_LOG_MS = 30 * 86400000, MARTON_KEEP = 1000;
+  var MARTON_ROUTE_MS = 14 * 86400000, MARTON_LOG_MS = 30 * 86400000, MARTON_KEEP = 1000;
   var martonLog = store.get("marton", []).filter(function (r) { return Date.now() - r.t < MARTON_LOG_MS; });   // newest first
   var mPath = {};   // hex -> [[lat, lon, ms]] every plane in the feed, sampled every 15 s: the path kept for a landing / take-off when the track lookup has nothing
   function martonSample(a, now) {
@@ -4966,6 +4966,7 @@ body.infoup main{visibility:hidden}
   try { martonRange = localStorage.getItem("planes.martonrange") || "all"; } catch (e) { /* none */ }
   function saveMarton() {
     martonLog = martonLog.filter(function (r) { return Date.now() - r.t < MARTON_LOG_MS; }).slice(0, MARTON_KEEP);
+    martonLog.forEach(function (r) { if (r.path && r.path.length && Date.now() - r.t > MARTON_ROUTE_MS) r.path = []; });   // routes are kept 14 days, the entries 30
     // If the browser's storage is full the whole list silently stopped saving (so routes added later were lost on reload):
     // free space by dropping the saved route of the oldest entries first, then the oldest entries, until it fits
     var tries = 0, cut = martonLog.length;
